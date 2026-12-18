@@ -1,10 +1,10 @@
 'use server';
 import { auth } from "@/lib/auth";
-import { signUpSchema, loginSchema } from "@/lib/validations/auth";
+import { signUpSchema, loginSchema, magicLinkSchema, resetPasswordSchema, forgotPasswordSchema } from "@/lib/validations/auth";
 import { APIError } from "better-auth/api";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { email, z } from "zod";
+import { z } from "zod";
 
 export type SignUpState = {
     values?: {name: string; email: string}
@@ -74,4 +74,102 @@ export async function logIn(_previousState: LogInState,
         throw error;
     }
     redirect("/")
+}
+
+export type MagicLinkState = {
+  email?: string
+  errors?: { email?: string[] }
+  sentTo?: string
+  message?: string
+}
+
+export async function sendMagicLink(
+  _previousState: MagicLinkState,
+  formData: FormData
+): Promise<MagicLinkState> {
+  const email = String(formData.get("email") ?? "")
+
+  const result = magicLinkSchema.safeParse({ email })
+  if (!result.success) {
+    return { email, errors: z.flattenError(result.error).fieldErrors }
+  }
+
+  try {
+    await auth.api.signInMagicLink({
+      body: { email: result.data.email, callbackURL: "/" },
+      headers: await headers(),
+    })
+  } catch (error) {
+    if (error instanceof APIError) {
+      return { email, message: error.message }
+    }
+    throw error
+  }
+
+  return { email, sentTo: result.data.email }
+}
+
+export type ForgotPasswordState = {
+  email?: string
+  errors?: { email?: string[] }
+  sentTo?: string
+  message?: string
+}
+
+export async function sendPasswordResetEmail(
+  _previousState: ForgotPasswordState,
+  formData: FormData
+): Promise<ForgotPasswordState> {
+  const email = String(formData.get("email") ?? "")
+
+  const result = forgotPasswordSchema.safeParse({ email })
+  if (!result.success) {
+    return { email, errors: z.flattenError(result.error).fieldErrors }
+  }
+
+  try {
+    await auth.api.requestPasswordReset({
+      body: { email: result.data.email, redirectTo: "/reset-password" },
+      headers: await headers(),
+    })
+  } catch (error) {
+    if (error instanceof APIError) {
+      return { email, message: error.message }
+    }
+    throw error
+  }
+
+  return { email, sentTo: result.data.email }
+}
+
+export type ResetPasswordState = {
+  errors?: { token?: string[]; password?: string[] }
+  message?: string
+}
+
+export async function resetPassword(
+  _previousState: ResetPasswordState,
+  formData: FormData
+): Promise<ResetPasswordState> {
+  const result = resetPasswordSchema.safeParse({
+    token: String(formData.get("token") ?? ""),
+    password: String(formData.get("password") ?? ""),
+  })
+  if (!result.success) {
+    return { errors: z.flattenError(result.error).fieldErrors }
+  }
+
+  try {
+    await auth.api.resetPassword({
+      body: { newPassword: result.data.password, token: result.data.token },
+      headers: await headers(),
+    })
+  } catch (error) {
+    if (error instanceof APIError) {
+      return { message: error.message }
+    }
+    throw error
+  }
+
+  redirect("/login?reset=success")
 }

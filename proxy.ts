@@ -1,7 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 
-const publicPaths = ['/login', '/signup']
+const publicPaths = ['/login', '/signup', '/forgot-password', '/reset-password']
 
 export function proxy(request: NextRequest){
     const hasSessionCookie = getSessionCookie(request) !== null;
